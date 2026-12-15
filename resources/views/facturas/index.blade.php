@@ -79,6 +79,10 @@
                         <td class="text-end text-nowrap">
                             <a href="{{ route('facturas.pdf', [$factura, 'modo' => 'ver']) }}" target="_blank" class="btn btn-sm btn-outline-secondary">Ver</a>
                             <a href="{{ route('facturas.pdf', [$factura, 'modo' => 'descargar']) }}" class="btn btn-sm btn-outline-danger">Descargar</a>
+                            <form method="POST" action="{{ route('facturas.guardar', $factura) }}" class="d-inline">
+                                @csrf
+                                <button class="btn btn-sm btn-outline-primary">Guardar</button>
+                            </form>
                         </td>
                     </tr>
                 @empty
@@ -92,10 +96,10 @@
 {{ $facturas->links('pagination::bootstrap-5') }}
 
 <div class="card mt-4">
-    <div class="card-header">PDFs guardados en el servidor <small class="text-muted">(storage/app/private/facturas)</small></div>
+    <div class="card-header">PDFs guardados en el servidor <small class="text-muted">(storage/app/private/facturas/{{ auth()->id() }})</small></div>
     <ul class="list-group list-group-flush">
         @forelse ($guardados as $pdf)
-            <li class="list-group-item d-flex justify-content-between align-items-center">
+            <li class="list-group-item d-flex justify-content-between align-items-center @if(session('guardado') === $pdf['nombre']) list-group-item-success @endif">
                 <span>
                     {{ $pdf['nombre'] }}
                     <small class="text-muted">· {{ number_format($pdf['tamano'] / 1024, 1, ',', '.') }} KB · {{ date('d/m/Y H:i', $pdf['fecha']) }}</small>
@@ -109,7 +113,7 @@
                 </span>
             </li>
         @empty
-            <li class="list-group-item text-muted">Aún no has guardado ningún PDF. Abre una factura y pulsa «Guardar PDF en el servidor».</li>
+            <li class="list-group-item text-muted">Aún no has guardado ningún PDF. Pulsa «Guardar» en cualquier factura.</li>
         @endforelse
     </ul>
 </div>

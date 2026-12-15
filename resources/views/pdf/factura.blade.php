@@ -53,10 +53,11 @@
             <thead>
                 <tr>
                     <th style="width:5%">#</th>
-                    <th>Descripción</th>
-                    <th class="num" style="width:12%">Cantidad</th>
-                    <th class="num" style="width:16%">Precio</th>
-                    <th class="num" style="width:17%">Importe</th>
+                    <th>Concepto</th>
+                    <th class="num" style="width:10%">Cantidad</th>
+                    <th class="num" style="width:15%">Precio</th>
+                    <th class="num" style="width:8%">IVA</th>
+                    <th class="num" style="width:16%">Importe</th>
                 </tr>
             </thead>
             <tbody>
@@ -66,6 +67,7 @@
                         <td>{{ $linea->descripcion }}</td>
                         <td class="num">{{ rtrim(rtrim(number_format((float) $linea->cantidad, 2, ',', '.'), '0'), ',') }}</td>
                         <td class="num">{{ $dinero((float) $linea->precio) }}</td>
+                        <td class="num">{{ rtrim(rtrim(number_format((float) $linea->iva, 2, ',', ''), '0'), ',') }} %</td>
                         <td class="num">{{ $dinero($linea->importe()) }}</td>
                     </tr>
                 @endforeach
@@ -84,8 +86,10 @@
                 </td>
                 <td style="width:45%; vertical-align:top">
                     <table class="totales">
-                        <tr><td>Subtotal</td><td class="num">{{ $dinero($factura->subtotal()) }}</td></tr>
-                        <tr><td>IVA ({{ rtrim(rtrim(number_format((float) $factura->impuesto_porcentaje, 2, ',', ''), '0'), ',') }} %)</td><td class="num">{{ $dinero($factura->impuesto()) }}</td></tr>
+                        <tr><td>Base imponible</td><td class="num">{{ $dinero($factura->subtotal()) }}</td></tr>
+                        @foreach ($factura->desgloseIva() as $tipo => $iva)
+                            <tr><td>IVA {{ str_replace('.', ',', $tipo) }} % <span class="muted">s/ {{ $dinero($iva['base']) }}</span></td><td class="num">{{ $dinero($iva['cuota']) }}</td></tr>
+                        @endforeach
                         <tr class="total"><td>TOTAL</td><td class="num">{{ $dinero($factura->total()) }}</td></tr>
                     </table>
                 </td>

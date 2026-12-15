@@ -1,29 +1,33 @@
-# Generar PDF en Laravel 13 con DomPDF: facturas y reportes
+# Factura PDF en Laravel con DomPDF: encabezado, tablas y logotipo
 
-Proyecto de ejemplo en Laravel 13 que genera PDFs a partir de vistas Blade con [DomPDF](https://github.com/dompdf/dompdf) mediante el paquete [barryvdh/laravel-dompdf](https://github.com/barryvdh/laravel-dompdf) 3.x. Trabaja sobre un pequeño módulo de **facturación** (clientes, facturas y líneas de factura): crea facturas, las muestra en el navegador o las descarga en PDF con logo, cabecera y pie fijos, numeración «Página X de Y» y sello de agua, las guarda en el servidor y genera un reporte horizontal con los filtros del listado.
+Proyecto de ejemplo en Laravel 13 que genera facturas en PDF a partir de una vista Blade dedicada
+(`resources/views/pdf/factura.blade.php`) con [barryvdh/laravel-dompdf](https://github.com/barryvdh/laravel-dompdf) 3.x.
+Cada PDF lleva **encabezado con logotipo**, datos de la empresa y número y fecha de la factura, una **tabla de
+líneas con IVA por línea** y totales, la **cabecera de la tabla repetida** en cada página y el pie
+**«Página X de Y»**. Incluye login, Policy para que cada usuario solo vea sus facturas y un panel de
+administración para cambiar el logotipo.
 
 Usa SQLite y Bootstrap por CDN: no hace falta configurar MySQL ni ejecutar npm.
 
-![Factura en PDF generada con DomPDF](docs/capturas/factura-pdf-dompdf.png)
+![Factura PDF en Laravel: proyecto gratis con encabezado, tablas y logotipo](docs/capturas/portada-factura-pdf-laravel.png)
 
 ## Características
 
-- PDF de **factura** desde una vista Blade (`Pdf::loadView`) con logo, datos del emisor, datos del cliente, líneas, subtotal, IVA y total.
-- **Ver en el navegador** (`stream`, inline) o **descargar** (`download`, attachment) con un nombre de archivo personalizado (`factura-F-2026-0001.pdf`).
-- Elección de **tamaño de papel** (A4, Carta, Oficio) y **orientación** (vertical u horizontal) desde un formulario.
-- **Cabecera y pie fijos** en todas las páginas con `position: fixed` y márgenes de `@page`.
-- **Numeración «Página X de Y»** dibujada en el canvas de DomPDF con `page_text()`, sin habilitar PHP incrustado.
-- **Saltos de página automáticos**: la cabecera de la tabla (`<thead>`) se repite en cada página y el bloque de totales nunca se parte (`page-break-inside: avoid`).
-- **Sello de agua** «PAGADA» o «ANULADA» según el estado de la factura.
-- **Logo en base64**: no depende de `chroot`, rutas absolutas ni `isRemoteEnabled` (evita el error *Image not found or type unknown*).
-- Fuente **DejaVu Sans** con tildes, ñ y el símbolo €, y **subconjunto de fuentes** activado: una factura pesa unos 35 KB en lugar de casi 900 KB.
-- **Metadatos** del PDF (título, autor y creador) con `addInfo()`.
-- **Guardar el PDF en el servidor** (`storage/app/private/facturas`), listar los guardados, descargarlos y eliminarlos, con protección contra rutas del tipo `../`.
-- **Reporte horizontal** (A4 apaisado) con todas las facturas que cumplen los filtros del listado y totales por estado.
-- **Vista previa HTML** de la plantilla para maquetar y depurar el diseño sin generar el PDF.
-- Alta de facturas con líneas dinámicas, validación en español y numeración correlativa por año (`F-2026-0001`).
-- Seeder con 8 clientes y 31 facturas, una de ellas con 45 líneas para ver el salto de página.
-- 14 pruebas con PHPUnit (stream, descarga, papel y orientación, varias páginas, guardado, reporte, validación).
+- **Login** con 3 usuarios de prueba (uno administrador).
+- Módulo de **facturas**: clientes, facturas y líneas (concepto, cantidad, precio e IVA), con listado, filtros, detalle y alta con líneas dinámicas.
+- PDF con `Pdf::loadView()` desde una plantilla Blade propia, separada de las vistas de la web.
+- **Encabezado** fijo en todas las páginas con logotipo, datos de la empresa y número y fecha de la factura.
+- **Tabla de líneas** con IVA por línea (21, 10, 4 o 0 %) y totales: base imponible, IVA desglosado por tipo y total.
+- **Cabecera de tabla repetida** en cada página (`thead { display: table-header-group }`) y bloque de totales que nunca se parte.
+- Pie con **«Página X de Y»** dibujado en el canvas de DomPDF con `page_text()`, sin activar PHP incrustado.
+- Fuente **DejaVu Sans** con tildes, ñ y símbolo €, y subconjunto de fuentes activado (una factura pesa unos 35 KB).
+- **Logotipo en base64**: no depende de rutas remotas, `chroot` ni `isRemoteEnabled` (evita *Image not found or type unknown*); su tamaño lo controla el CSS.
+- Tres formas de entrega: **vista previa** en el navegador (`stream`), **descarga** (`download`) y **guardado** en `storage/app/private/facturas/{usuario}` con enlace de descarga posterior.
+- **Panel del admin**: todas las facturas de todos los usuarios y **subida del logotipo** (PNG o JPG, máx. 1 MB, entre 80×30 y 2000×1000 px) que se aplica a los nuevos PDF.
+- **Policy** (`FacturaPolicy`): cada usuario solo ve, descarga y guarda sus facturas (403 en caso contrario); los PDF guardados se buscan siempre en la carpeta del usuario.
+- Tamaño de papel (A4, Carta, Oficio), orientación, sello de agua «PAGADA»/«ANULADA» y reporte horizontal con los filtros del listado.
+- Seeder con 3 usuarios, 8 clientes y 15 facturas, dos de ellas con 45 y 30 líneas para generar varias páginas.
+- 19 tests de Feature: `Content-Type: application/pdf` y contenido que empieza por `%PDF`, texto extraído con [smalot/pdfparser](https://github.com/smalot/pdfparser) (encabezado, líneas y total correcto), descarga autorizada y prohibida (403), guardado con `Storage::fake()`, varias páginas con la cabecera repetida y subida del logo.
 
 ## Requisitos
 
@@ -84,7 +88,15 @@ Usa SQLite y Bootstrap por CDN: no hace falta configurar MySQL ni ejecutar npm.
 
 9. Abre http://127.0.0.1:8000 en el navegador.
 
-No necesitas usuario ni contraseña: la aplicación no tiene login. Los datos del emisor (nombre, NIF, dirección, moneda…) se cambian con las variables `EMPRESA_*` del archivo `.env`, y el logo en `public/img/logo.png`.
+Usuarios de prueba (contraseña `password` en los tres):
+
+| Email | Rol |
+|---|---|
+| `admin@example.com` | Administrador (panel y logotipo) |
+| `laura@example.com` | Usuaria con 6 facturas (una de 45 líneas) |
+| `carlos@example.com` | Usuario con 6 facturas (una de 30 líneas) |
+
+Los datos del emisor (nombre, NIF, dirección, moneda…) se cambian con las variables `EMPRESA_*` del archivo `.env`.
 
 Para ejecutar las pruebas:
 
@@ -94,29 +106,40 @@ php artisan test
 
 ## Uso
 
-- **Listado de facturas** (`/facturas`): búsqueda por número o cliente y filtros por estado, cliente y rango de fechas. Cada fila tiene los botones *Ver* (abre el PDF en otra pestaña) y *Descargar*. El botón *Reporte PDF (horizontal)* genera un informe con los mismos filtros. Al final aparecen los PDFs guardados en el servidor.
-- **Detalle de la factura** (`/facturas/{id}`): vista previa del PDF incrustada, formulario para elegir papel y orientación, botón para guardar el PDF en el servidor y enlace a la plantilla en HTML.
-- **Nueva factura** (`/facturas/crear`): cliente, fechas, estado, IVA y tantas líneas como necesites.
+- **Mis facturas** (`/facturas`): búsqueda y filtros por estado, cliente y fechas. Cada fila tiene los botones
+  **Ver** (abre el PDF en el navegador), **Descargar** y **Guardar** (lo guarda en el servidor). Debajo aparecen
+  los PDF guardados, con enlace para descargarlos o eliminarlos.
 
-| Factura de varias páginas | Carta horizontal con sello |
-|---|---|
-| ![Segunda página con la cabecera de la tabla repetida](docs/capturas/factura-pagina-2.png) | ![Factura en papel Carta horizontal con sello PAGADA](docs/capturas/factura-carta-horizontal-pagada.png) |
+  ![Listado de facturas en Laravel con los botones Ver, Descargar y Guardar y un PDF guardado en el servidor](docs/capturas/listado-facturas-ver-descargar-guardar.png)
 
-![Reporte de facturas en A4 horizontal](docs/capturas/reporte-facturas-horizontal.png)
+- **El PDF de la factura**: encabezado con el logotipo, los datos de la empresa y el número y la fecha; datos del
+  cliente; tabla de líneas con IVA y totales con el IVA desglosado por tipo.
+
+  ![Factura PDF generada en Laravel con DomPDF: logotipo, encabezado con datos de la empresa y del cliente, líneas con IVA y totales](docs/capturas/factura-pdf-laravel-encabezado-logo.png)
+
+- **Facturas de varias páginas**: la cabecera de la tabla se repite en cada página, los totales no se parten y el pie
+  muestra «Página X de Y».
+
+  ![Página 2 de una factura PDF en Laravel con la cabecera de la tabla repetida, los totales y el pie Página 2 de 2](docs/capturas/factura-pdf-pagina-2-totales.png)
+
+- **Detalle** (`/facturas/{id}`): vista previa incrustada, tamaño de papel y orientación, guardar y ver la plantilla como HTML.
+- **Nueva factura** (`/facturas/crear`): cliente, fechas, estado y tantas líneas como necesites, cada una con su IVA.
+- **Panel admin** (`/admin`, solo `admin@example.com`): todas las facturas con su usuario y subida del logotipo de la empresa.
 
 El código principal está en:
 
-- `app/Services/GeneradorPdf.php`: opciones de DomPDF, papel, numeración de páginas, guardado.
-- `app/Http/Controllers/FacturaController.php`: rutas de ver, descargar, guardar y reporte.
+- `app/Services/GeneradorPdf.php`: opciones de DomPDF, papel, numeración de páginas, logo en base64 y guardado.
+- `app/Http/Controllers/FacturaController.php`: ver, descargar, guardar y reporte.
+- `app/Policies/FacturaPolicy.php`: quién puede ver y descargar cada factura.
 - `resources/views/pdf/`: plantillas Blade del PDF (`factura`, `reporte`, `cabecera`, `estilos`).
 
 ## Artículos relacionados
 
 | Artículos relacionados | |
 |---|---|
-| [Cómo generar archivos PDF en Laravel con DomPDF: instalación y ejemplos prácticos paso a paso](https://www.baulphp.com/blog/generar-pdf-laravel-dompdf/) | [mPDF vs DomPDF en Laravel: ¿Cuál es la mejor opción para generar PDFs en 2026?](https://www.baulphp.com/blog/mpdf-vs-dompdf-laravel/) |
+| [Generar PDF en Laravel con DomPDF: guía paso a paso](https://www.baulphp.com/blog/generar-pdf-laravel-dompdf/) | [mPDF vs DomPDF en Laravel: ¿Cuál es la mejor opción para generar PDFs en 2026?](https://www.baulphp.com/blog/mpdf-vs-dompdf-laravel/) |
 | [3 formas de configurar Header y Footer DOMPDF](https://www.baulphp.com/blog/3-formas-de-configurar-header-y-footer-dompdf/) | [Image not found or type unknown en DOMPDF](https://www.baulphp.com/blog/image-not-found-or-type-unknown-en-dompdf/) |
-| [Forzar descarga DOMPDF PHP](https://www.baulphp.com/blog/forzar-descarga-dompdf-php/) | [Nombre de archivo personalizados DomPDF](https://www.baulphp.com/blog/nombre-de-archivo-personalizados-dompdf/) |
+| [Nombre de archivo personalizados DomPDF](https://www.baulphp.com/blog/nombre-de-archivo-personalizados-dompdf/) | [Proteger archivos privados y descargas en Laravel paso a paso](https://www.baulphp.com/blog/proteger-archivos-privados-descargas-laravel/) |
 | [Tabla con estilos CSS en DOMPDF](https://www.baulphp.com/download/tabla-con-estilos-css-en-dompdf/) | [Facturas usando PHP y MySQL: Descargar](https://www.baulphp.com/download/facturas-usando-php-y-mysql-descargar/) |
 
 ## Licencia

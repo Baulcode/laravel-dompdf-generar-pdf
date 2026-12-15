@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Cliente;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class FacturaFactory extends Factory
@@ -13,11 +14,11 @@ class FacturaFactory extends Factory
 
         return [
             'numero' => 'F-'.$fecha->format('Y').'-'.$this->faker->unique()->numerify('9###'),
-            'cliente_id' => Cliente::factory(),
+            'user_id' => User::factory(),
+            'cliente_id' => fn (array $a) => Cliente::factory()->create(['user_id' => $a['user_id']])->id,
             'fecha' => $fecha,
             'vencimiento' => (clone $fecha)->modify('+30 days'),
             'estado' => 'pendiente',
-            'impuesto_porcentaje' => 21,
         ];
     }
 }

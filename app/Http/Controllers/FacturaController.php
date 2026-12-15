@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Cliente;
 use App\Models\Factura;
+use App\Models\FacturaLinea;
 use App\Services\GeneradorPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,7 +22,7 @@ class FacturaController extends Controller
     {
         $filtros = $this->filtros($request);
 
-        $facturas = Factura::with('cliente', 'lineas')
+        $facturas = $request->user()->facturas()->with('cliente', 'lineas')
             ->filtrar($filtros)
             ->orderByDesc('fecha')
             ->orderByDesc('numero')
@@ -32,15 +32,15 @@ class FacturaController extends Controller
         return view('facturas.index', [
             'facturas' => $facturas,
             'filtros' => $filtros,
-            'clientes' => Cliente::orderBy('nombre')->get(['id', 'nombre']),
-            'guardados' => $this->generador->guardados(),
+            'clientes' => $request->user()->clientes()->orderBy('nombre')->get(['id', 'nombre']),
+            'guardados' => $this->generador->guardados($request->user()->id),
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
         return view('facturas.create', [
-            'clientes' => Cliente::orderBy('nombre')->get(['id', 'nombre']),
+            'clientes' => $request->user()->clientes()->orderBy('nombre')->get(['id', 'nombre']),
             'numero' => Factura::siguienteNumero(),
         ]);
     }
@@ -48,25 +48,26 @@ class FacturaController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $datos = $request->validate([
-            'cliente_id' => ['required', 'exists:clientes,id'],
+            'cliente_id' => ['required', Rule::exists('clientes', 'id')->where('user_id', $request->user()->id)],
             'fecha' => ['required', 'date'],
             'vencimiento' => ['nullable', 'date', 'after_or_equal:fecha'],
             'estado' => ['required', Rule::in(array_keys(Factura::ESTADOS))],
-            'impuesto_porcentaje' => ['required', 'numeric', 'between:0,100'],
             'notas' => ['nullable', 'string', 'max:1000'],
             'lineas' => ['required', 'array', 'min:1'],
             'lineas.*.descripcion' => ['required', 'string', 'max:255'],
             'lineas.*.cantidad' => ['required', 'numeric', 'gt:0'],
             'lineas.*.precio' => ['required', 'numeric', 'min:0'],
+            'lineas.*.iva' => ['required', Rule::in(FacturaLinea::TIPOS_IVA)],
         ], [
             'lineas.required' => 'Añade al menos una línea a la factura.',
             'lineas.*.descripcion.required' => 'Cada línea necesita una descripción.',
             'lineas.*.cantidad.gt' => 'La cantidad debe ser mayor que cero.',
         ]);
 
-        $factura = DB::transaction(function () use ($datos) {
+        $factura = DB::transaction(function () use ($datos, $request) {
             $factura = Factura::create([
                 ...collect($datos)->except('lineas')->all(),
+                'user_id' => $request->user()->id,
                 'numero' => Factura::siguienteNumero((int) date('Y', strtotime($datos['fecha']))),
             ]);
             $factura->lineas()->createMany($datos['lineas']);
@@ -80,6 +81,7 @@ class FacturaController extends Controller
 
     public function show(Factura $factura): View
     {
+        $this->authorize('view', $factura);
         $factura->load('cliente', 'lineas');
 
         return view('facturas.show', [
@@ -92,6 +94,8 @@ class FacturaController extends Controller
     /** ?modo=ver abre el PDF en el navegador (inline); ?modo=descargar fuerza la descarga. */
     public function pdf(Request $request, Factura $factura): Response
     {
+        $this->authorize('download', $factura);
+
         $opciones = $request->validate([
             'modo' => ['nullable', Rule::in(['ver', 'descargar'])],
             'papel' => ['nullable', Rule::in(array_keys(GeneradorPdf::PAPELES))],
@@ -109,33 +113,36 @@ class FacturaController extends Controller
     /** Muestra la plantilla del PDF como HTML: muy útil para maquetar y depurar. */
     public function vistaPrevia(Factura $factura): View
     {
+        $this->authorize('view', $factura);
         $factura->load('cliente', 'lineas');
 
         return view('pdf.factura', [
             'factura' => $factura,
             'empresa' => config('empresa'),
-            'logo' => null,
+            'logo' => $this->generador->logoBase64(),
             'vistaPrevia' => true,
         ]);
     }
 
     public function guardar(Factura $factura): RedirectResponse
     {
+        $this->authorize('download', $factura);
         $ruta = $this->generador->guardar($factura);
 
-        return back()->with('ok', 'PDF guardado en storage/app/private/'.$ruta);
+        return back()->with('ok', 'PDF guardado en storage/app/private/'.$ruta)
+            ->with('guardado', basename($ruta));
     }
 
-    public function descargarGuardado(string $archivo): StreamedResponse
+    public function descargarGuardado(Request $request, string $archivo): StreamedResponse
     {
-        $ruta = $this->rutaGuardado($archivo);
+        $ruta = $this->rutaGuardado($request, $archivo);
 
         return Storage::disk('local')->download($ruta);
     }
 
-    public function eliminarGuardado(string $archivo): RedirectResponse
+    public function eliminarGuardado(Request $request, string $archivo): RedirectResponse
     {
-        Storage::disk('local')->delete($this->rutaGuardado($archivo));
+        Storage::disk('local')->delete($this->rutaGuardado($request, $archivo));
 
         return back()->with('ok', "Se eliminó {$archivo}.");
     }
@@ -145,7 +152,7 @@ class FacturaController extends Controller
     {
         $filtros = $this->filtros($request);
 
-        $facturas = Factura::with('cliente', 'lineas')
+        $facturas = $request->user()->facturas()->with('cliente', 'lineas')
             ->filtrar($filtros)
             ->orderBy('fecha')
             ->orderBy('numero')
@@ -166,12 +173,15 @@ class FacturaController extends Controller
         ]);
     }
 
-    /** Evita rutas del tipo ../../.env: solo se aceptan nombres de PDF existentes. */
-    private function rutaGuardado(string $archivo): string
+    /**
+     * Evita rutas del tipo ../../.env: solo se aceptan nombres de PDF existentes
+     * y siempre dentro de la carpeta del usuario autenticado (facturas/{id}/).
+     */
+    private function rutaGuardado(Request $request, string $archivo): string
     {
         abort_unless(preg_match('/^[A-Za-z0-9._-]+\.pdf$/', $archivo) === 1, 404);
 
-        $ruta = GeneradorPdf::CARPETA.'/'.$archivo;
+        $ruta = GeneradorPdf::carpetaDe($request->user()->id).'/'.$archivo;
         abort_unless(Storage::disk('local')->exists($ruta), 404);
 
         return $ruta;

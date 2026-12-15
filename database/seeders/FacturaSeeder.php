@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Cliente;
 use App\Models\Factura;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 
@@ -22,56 +23,69 @@ class FacturaSeeder extends Seeder
         ['Licencia de plugin premium', 49],
         ['Copia de seguridad en la nube', 15.5],
         ['Formación del equipo (sesión)', 180],
+        ['Libro técnico «Laravel avanzado»', 34.9, 4],   // IVA superreducido
+        ['Catering para jornada de formación', 230, 10], // IVA reducido
     ];
 
     public function run(): void
     {
         mt_srand(2026);
 
-        $clientes = collect([
-            ['Distribuciones Andinas S.A.C.', '20512345678', 'compras@andinas.example', 'Av. Arequipa 1450', 'Lima'],
-            ['Talleres Martínez e Hijos S.L.', 'B-28456123', 'admin@tallermartinez.example', 'C/ de la Industria 22', 'Valencia'],
-            ['Café La Montaña', '900123456-7', 'pagos@cafelamontana.example', 'Carrera 7 # 45-10', 'Bogotá'],
-            ['Ferretería El Tornillo Feliz', 'FTF-890221', 'contacto@eltornillo.example', 'Calle Hidalgo 310', 'Guadalajara'],
-            ['Estudio Creativo Pixel S.L.', 'B-08765432', 'hola@pixel.example', 'Passeig de Gràcia 88', 'Barcelona'],
-            ['Clínica Dental Sonrisas', '30-71234567-9', 'administracion@sonrisas.example', 'Av. Santa Fe 2100', 'Buenos Aires'],
-            ['Academia Ñandú de Idiomas', '76.543.210-K', 'secretaria@nandu.example', 'Av. Providencia 1234', 'Santiago'],
-            ['Logística Rápida del Norte', '20601234567', 'facturas@lrnorte.example', 'Jr. Bolognesi 455', 'Trujillo'],
-        ])->map(fn ($c) => Cliente::create([
-            'nombre' => $c[0], 'documento' => $c[1], 'email' => $c[2], 'direccion' => $c[3], 'ciudad' => $c[4],
-        ]));
+        $admin = User::factory()->create(['name' => 'Ana Admin', 'email' => 'admin@example.com', 'is_admin' => true]);
+        $laura = User::factory()->create(['name' => 'Laura Gómez', 'email' => 'laura@example.com']);
+        $carlos = User::factory()->create(['name' => 'Carlos Ruiz', 'email' => 'carlos@example.com']);
 
-        $inicio = Carbon::create(2026, 6, 1);
-        $estados = ['pagada', 'pagada', 'pagada', 'pendiente', 'pendiente', 'anulada'];
+        // Cada usuario gestiona sus propios clientes.
+        $datos = [
+            [$laura, 'Distribuciones Andinas S.A.C.', '20512345678', 'compras@andinas.example', 'Av. Arequipa 1450', 'Lima'],
+            [$laura, 'Talleres Martínez e Hijos S.L.', 'B-28456123', 'admin@tallermartinez.example', 'C/ de la Industria 22', 'Valencia'],
+            [$laura, 'Café La Montaña', '900123456-7', 'pagos@cafelamontana.example', 'Carrera 7 # 45-10', 'Bogotá'],
+            [$carlos, 'Ferretería El Tornillo Feliz', 'FTF-890221', 'contacto@eltornillo.example', 'Calle Hidalgo 310', 'Guadalajara'],
+            [$carlos, 'Estudio Creativo Pixel S.L.', 'B-08765432', 'hola@pixel.example', 'Passeig de Gràcia 88', 'Barcelona'],
+            [$carlos, 'Academia Ñandú de Idiomas', '76.543.210-K', 'secretaria@nandu.example', 'Av. Providencia 1234', 'Santiago'],
+            [$admin, 'Clínica Dental Sonrisas', '30-71234567-9', 'administracion@sonrisas.example', 'Av. Santa Fe 2100', 'Buenos Aires'],
+            [$admin, 'Logística Rápida del Norte', '20601234567', 'facturas@lrnorte.example', 'Jr. Bolognesi 455', 'Trujillo'],
+        ];
+        $clientes = collect($datos)->map(fn ($c) => $c[0]->clientes()->create([
+            'nombre' => $c[1], 'documento' => $c[2], 'email' => $c[3], 'direccion' => $c[4], 'ciudad' => $c[5],
+        ]))->groupBy('user_id');
 
-        for ($i = 0; $i < 30; $i++) {
-            $fecha = $inicio->copy()->addDays($i * 6 + mt_rand(0, 4));
-            $this->crear($clientes[mt_rand(0, $clientes->count() - 1)], $fecha, $estados[mt_rand(0, 5)], mt_rand(1, 6));
+        $inicio = Carbon::create(2026, 9, 1);
+        $estados = ['pagada', 'pagada', 'pendiente', 'pendiente', 'anulada'];
+        $reparto = [$laura, $carlos, $laura, $admin, $carlos, $laura, $carlos, $laura, $admin, $carlos, $laura, $carlos, $admin];
+
+        foreach ($reparto as $i => $usuario) {
+            $fecha = $inicio->copy()->addDays($i * 7 + mt_rand(0, 3));
+            $lista = $clientes[$usuario->id];
+            $this->crear($usuario, $lista[mt_rand(0, $lista->count() - 1)], $fecha, $estados[mt_rand(0, 4)], mt_rand(2, 7));
         }
 
-        // Factura larga: sirve para comprobar el salto de página y la cabecera de tabla repetida.
-        $this->crear($clientes[0], Carbon::create(2026, 12, 10), 'pendiente', 45,
+        // Facturas largas: fuerzan el salto de página y la cabecera de tabla repetida.
+        $this->crear($laura, $clientes[$laura->id][0], Carbon::create(2026, 12, 10), 'pendiente', 45,
             'Factura de ejemplo con muchas líneas para ver el salto de página automático.');
+        $this->crear($carlos, $clientes[$carlos->id][1], Carbon::create(2026, 12, 12), 'pagada', 30);
     }
 
-    private function crear(Cliente $cliente, Carbon $fecha, string $estado, int $numLineas, ?string $notas = null): void
+    private function crear(User $usuario, Cliente $cliente, Carbon $fecha, string $estado, int $numLineas, ?string $notas = null): void
     {
         $factura = Factura::create([
+            'user_id' => $usuario->id,
             'numero' => Factura::siguienteNumero((int) $fecha->format('Y')),
             'cliente_id' => $cliente->id,
             'fecha' => $fecha,
             'vencimiento' => $fecha->copy()->addDays(30),
             'estado' => $estado,
-            'impuesto_porcentaje' => 21,
             'notas' => $notas ?? 'Gracias por su confianza.',
         ]);
 
         for ($n = 0; $n < $numLineas; $n++) {
-            [$descripcion, $precio] = self::SERVICIOS[mt_rand(0, count(self::SERVICIOS) - 1)];
+            $servicio = self::SERVICIOS[mt_rand(0, count(self::SERVICIOS) - 1)];
+            [$descripcion, $precio] = $servicio;
             $factura->lineas()->create([
                 'descripcion' => $descripcion,
                 'cantidad' => mt_rand(1, 10),
                 'precio' => $precio,
+                'iva' => $servicio[2] ?? 21,
             ]);
         }
     }

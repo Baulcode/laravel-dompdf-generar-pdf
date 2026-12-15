@@ -5,11 +5,14 @@
     header { position: fixed; top: -100px; left: 0; right: 0; height: 80px; }
     footer { position: fixed; bottom: -45px; left: 0; right: 0; height: 30px; border-top: 1px solid #ddd; padding-top: 6px; color: #777; font-size: 8px; }
     .cabecera td { vertical-align: top; }
-    .logo { height: 54px; }
+    .logo { height: 54px; max-width: 220px; }   /* el tamaño del logo lo controla el CSS, no la imagen */
+    .doc { margin-top: 4px; font-size: 10px; color: #222; }
     .empresa { text-align: right; font-size: 9px; line-height: 1.45; color: #555; }
     .empresa strong { font-size: 12px; color: #b02a37; }
     h1 { font-size: 20px; color: #b02a37; margin: 0 0 4px 0; }
     table { width: 100%; border-collapse: collapse; }
+    thead { display: table-header-group; }      /* cabecera de tabla repetida en cada página */
+    tr { page-break-inside: avoid; }
     .detalle th { background: #b02a37; color: #fff; padding: 6px; text-align: left; font-size: 9px; }
     .detalle td { padding: 6px; border-bottom: 1px solid #e5e5e5; }
     .detalle tr:nth-child(even) td { background: #f8f8f8; }

@@ -10,7 +10,7 @@ class Cliente extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['nombre', 'documento', 'email', 'telefono', 'direccion', 'ciudad'];
+    protected $fillable = ['user_id', 'nombre', 'documento', 'email', 'telefono', 'direccion', 'ciudad'];
 
     public function facturas(): HasMany
     {

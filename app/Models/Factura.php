@@ -18,15 +18,19 @@ class Factura extends Model
         'anulada' => 'Anulada',
     ];
 
-    protected $fillable = ['numero', 'cliente_id', 'fecha', 'vencimiento', 'estado', 'impuesto_porcentaje', 'notas'];
+    protected $fillable = ['user_id', 'numero', 'cliente_id', 'fecha', 'vencimiento', 'estado', 'notas'];
 
     protected function casts(): array
     {
         return [
             'fecha' => 'date',
             'vencimiento' => 'date',
-            'impuesto_porcentaje' => 'decimal:2',
         ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function cliente(): BelongsTo
@@ -39,14 +43,34 @@ class Factura extends Model
         return $this->hasMany(FacturaLinea::class);
     }
 
+    /** Base imponible: suma de cantidad × precio de todas las líneas. */
     public function subtotal(): float
     {
         return round($this->lineas->sum(fn (FacturaLinea $linea) => $linea->importe()), 2);
     }
 
+    /**
+     * IVA agrupado por tipo: [21 => [base, cuota], 10 => [...]].
+     * Cada línea tiene su propio % de IVA (21, 10, 4 o 0).
+     *
+     * @return array<string, array{base: float, cuota: float}>
+     */
+    public function desgloseIva(): array
+    {
+        return $this->lineas
+            ->groupBy(fn (FacturaLinea $l) => rtrim(rtrim(number_format((float) $l->iva, 2, '.', ''), '0'), '.'))
+            ->sortKeysDesc()
+            ->map(function ($lineas, $tipo) {
+                $base = round($lineas->sum(fn (FacturaLinea $l) => $l->importe()), 2);
+
+                return ['base' => $base, 'cuota' => round($base * (float) $tipo / 100, 2)];
+            })
+            ->all();
+    }
+
     public function impuesto(): float
     {
-        return round($this->subtotal() * (float) $this->impuesto_porcentaje / 100, 2);
+        return round(array_sum(array_column($this->desgloseIva(), 'cuota')), 2);
     }
 
     public function total(): float
@@ -72,6 +96,12 @@ class Factura extends Model
     }
 
     /** Filtros comunes del listado y del reporte PDF. */
+    /** Facturas que puede ver el usuario: todas si es admin, las suyas si no. */
+    public function scopeVisiblesPara(Builder $query, User $user): Builder
+    {
+        return $user->is_admin ? $query : $query->where('user_id', $user->id);
+    }
+
     public function scopeFiltrar(Builder $query, array $filtros): Builder
     {
         return $query

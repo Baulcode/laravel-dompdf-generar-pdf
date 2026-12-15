@@ -18,8 +18,11 @@ class GeneradorPdf
 
     public const ORIENTACIONES = ['portrait' => 'Vertical', 'landscape' => 'Horizontal'];
 
-    /** Carpeta del disco "local" donde se guardan los PDFs generados. */
+    /** Carpeta del disco "local" donde se guardan los PDFs: facturas/{usuario}/factura-F-2026-0001.pdf */
     public const CARPETA = 'facturas';
+
+    /** Logo subido por el admin (disco local); si no existe se usa public/img/logo.png. */
+    public const LOGO = 'empresa/logo';
 
     public function factura(Factura $factura, string $papel = 'a4', string $orientacion = 'portrait'): DomPdf
     {
@@ -53,7 +56,7 @@ class GeneradorPdf
     /** Genera la factura y la guarda en storage/app/private/facturas. Devuelve la ruta relativa. */
     public function guardar(Factura $factura): string
     {
-        $ruta = self::CARPETA.'/'.$this->nombreArchivo($factura);
+        $ruta = self::carpetaDe($factura->user_id).'/'.$this->nombreArchivo($factura);
         Storage::disk('local')->put($ruta, $this->factura($factura)->output());
 
         return $ruta;
@@ -64,12 +67,17 @@ class GeneradorPdf
         return 'factura-'.$factura->numero.'.pdf';
     }
 
-    /** Lista de PDFs guardados, del más reciente al más antiguo. */
-    public function guardados(): Collection
+    public static function carpetaDe(int $userId): string
+    {
+        return self::CARPETA.'/'.$userId;
+    }
+
+    /** PDFs guardados por un usuario, del más reciente al más antiguo. */
+    public function guardados(int $userId): Collection
     {
         $disco = Storage::disk('local');
 
-        return collect($disco->files(self::CARPETA))
+        return collect($disco->files(self::carpetaDe($userId)))
             ->filter(fn ($ruta) => str_ends_with($ruta, '.pdf'))
             ->map(fn ($ruta) => [
                 'nombre' => basename($ruta),
@@ -126,15 +134,34 @@ class GeneradorPdf
         return $pdf;
     }
 
-    /** El logo se incrusta en base64: no depende de rutas, chroot ni isRemoteEnabled. */
-    private function logoBase64(): ?string
+    /**
+     * El logo se incrusta en base64: no depende de rutas, chroot ni isRemoteEnabled
+     * (así se evita el error «Image not found or type unknown»).
+     */
+    public function logoBase64(): ?string
     {
-        $ruta = config('empresa.logo');
-
-        if (! $ruta || ! is_file($ruta)) {
+        $ruta = $this->rutaLogo();
+        if (! $ruta) {
             return null;
         }
 
-        return 'data:image/png;base64,'.base64_encode(file_get_contents($ruta));
+        $mime = mime_content_type($ruta) ?: 'image/png';
+
+        return 'data:'.$mime.';base64,'.base64_encode(file_get_contents($ruta));
+    }
+
+    /** Ruta absoluta del logo en uso: el subido desde el panel o el de public/img. */
+    public function rutaLogo(): ?string
+    {
+        $disco = Storage::disk('local');
+        foreach (['png', 'jpg'] as $ext) {
+            if ($disco->exists(self::LOGO.'.'.$ext)) {
+                return $disco->path(self::LOGO.'.'.$ext);
+            }
+        }
+
+        $publico = config('empresa.logo');
+
+        return $publico && is_file($publico) ? $publico : null;
     }
 }
